@@ -32,7 +32,9 @@ export function guideCoverageWorklist(report) {
       cases: action.cases.map(row => ({ ...row, next: allHeld ? heldNext.kind : caseNext(action, row, focus, unavailable) })) })) };
   const complete = measured?.gapLines === 0 && !unavailable && !focus?.unknown.length;
   const replayBatches = report.replayCandidates?.batches;
-  const readyReplay = ['session', 'startup'].find(mode => replayBatches?.[mode].cases.length);
+  const session = replayBatches?.session.cases[0], startup = replayBatches?.startup.cases[0];
+  const readyReplay = startup && (!session || startup.marginalGapLines > session.marginalGapLines)
+    ? 'startup' : session && 'session';
   let kind, from, instruction;
   if (allHeld) {
     ({ kind, from, instruction } = heldNext);

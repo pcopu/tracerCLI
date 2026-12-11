@@ -2321,6 +2321,16 @@ test('native worklist keeps startup replays separate from regular case outcomes'
   assert.equal(startupBrief.nextStep.from, 'replayCandidates.batches.startup');
   assert.deepEqual(startupBrief.nextStep.lead.argv, ready.startup.argv);
 
+  outcomes.push(captureEarlier('earlier-startup-extra', startup, [3]));
+  const prioritized = report();
+  assert.equal(prioritized.replayCandidates.batches.startup.cases[0].marginalGapLines, 2);
+  assert.equal(prioritized.replayCandidates.batches.session.cases[0].marginalGapLines, 1);
+  assert.equal(prioritized.nextStep.from, 'replayCandidates.batches.startup');
+  const prioritizedBrief = current.json('worklist', '--brief', '--replay', '--routes', 'discovery.json',
+    '--capture-set', 'captures.json', '--reference-root', '.', '--limit', '1');
+  assert.equal(prioritizedBrief.nextStep.from, prioritized.nextStep.from);
+  assert.deepEqual(prioritizedBrief.nextStep.lead.argv, ready.startup.argv);
+
   outcomes.push(captureCurrent('failed-startup', startup, [], 'failed'));
   const failed = report();
   assert.equal(failed.replayCandidates.count, 2);
@@ -2338,12 +2348,12 @@ test('native worklist keeps startup replays separate from regular case outcomes'
   assert.deepEqual(brief.coverage, failed.coverage);
   assert.equal(brief.replayCandidates, undefined);
 
-  outcomes.push(captureCurrent('current-startup', startup, [3]));
+  outcomes.push(captureCurrent('current-startup', startup, [3, 4]));
   outcomes.push(captureCurrent('current-underway', session, [5], 'passed', underway));
   const recovered = report();
   assert.equal(recovered.replayCandidates.count, 0);
   assert.equal(recovered.failedReplays.count, 0);
-  assert.equal(recovered.coverage.passedOnlyKnown.observedLines, 3);
+  assert.equal(recovered.coverage.passedOnlyKnown.observedLines, 4);
 });
 
 test('worklist guides branch-state case reuse, extension and repair without executing the app', t => {
