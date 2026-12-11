@@ -88,3 +88,55 @@ export function guideCoverageWorklist(report) {
   const { kind: reportKind, version, ...details } = report;
   return { kind: reportKind, version, nextStep, ...details, ...(actionCases && { actionCases }) };
 }
+
+function firstSource(row) {
+  const source = row?.sources?.[0] ?? row?.source ?? row;
+  if (!source?.path) return undefined;
+  const range = source.gapRanges?.[0] ?? source.functionRange ?? source.range
+    ?? (source.start !== undefined ? [source.start, source.end ?? source.start] : undefined);
+  return { path: source.path, ...(range && { range }) };
+}
+
+function briefLead(report) {
+  const { kind, from } = report.nextStep;
+  const selected = from?.split('.').reduce((value, key) => value?.[key], report);
+  if (kind === 'use-action-cases') {
+    const action = selected?.find(item => item.cases.some(row => row.next !== 'reuse-passing-evidence')) ?? selected?.[0];
+    const row = action?.cases.find(item => item.next !== 'reuse-passing-evidence') ?? action?.cases[0];
+    if (!row) return undefined;
+    const source = firstSource(row.conditionGapLines !== undefined ? row.branch
+      : action.match?.entryPoint ?? action.match?.callee);
+    return { actionId: action.id, command: action.command, commandAvailable: action.commandAvailable, trigger: action.trigger,
+      condition: row.condition, selector: row.selector, argv: row.argv, next: row.next,
+      evidenceStatus: row.evidence?.status, conditionGapLines: row.conditionGapLines, source };
+  }
+  if (selected?.cases?.length) {
+    const row = selected.cases[0], caseIndex = selected.argv.indexOf('--case');
+    // The validated batch lists its mode flags before its first case.
+    return { selector: row.selector, argv: selected.argv.slice(0, caseIndex + 2),
+      candidateGapLines: row.marginalGapLines, source: firstSource(row) };
+  }
+  const row = Array.isArray(selected) ? selected[0] : selected?.items?.[0] ?? selected?.sources?.[0];
+  if (!row) return undefined;
+  const route = row.cases?.[0] ?? row;
+  return { planId: row.planId, entryPoint: row.entryPoint, routeIds: route.routeIds,
+    argv: kind !== 'repair-existing-case' ? route.argv : undefined,
+    restrictions: route.restrictions, restrictedRoutes: row.restrictedRoutes,
+    missingActionIds: row.missingActionIds, failure: row.failure,
+    candidateGapLines: route.marginalGapLines ?? row.gapLines, source: firstSource(row) };
+}
+
+export function briefCoverageWorklist(report) {
+  const queues = report.decisions?.queues ?? report.queues;
+  return { kind: 'brief-coverage-worklist', version: 1, worklistKind: report.kind,
+    nextStep: { ...report.nextStep, lead: briefLead(report) },
+    coverage: report.reference ? { reference: report.reference, captureSet: report.captureSet, ...report.coverage } : report.coverage,
+    sourceFocus: report.sourceFocus,
+    remaining: {
+      unassignedGapLines: report.unassigned?.gapLines, unavailableGapLines: report.unavailable?.gapLines,
+      unknownSources: report.sourceFocus?.unknown.length, heldGapLines: report.decisions?.heldGapLines,
+      blockedPlans: queues?.blocked?.count, missingActionPlans: queues?.['needs-cli-action']?.count,
+      selectorReviews: report.selectorReview?.count, failedReplays: report.failedReplays?.count,
+      pendingRemovalGapLines: report.runtimeReview?.pendingGapLines,
+    } };
+}

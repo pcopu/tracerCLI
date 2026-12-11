@@ -236,6 +236,24 @@ missing passing lines in the branch's intersection with the selected
 instrumented source. A covered condition points to reuse even if another
 selected range has gaps. The case's recorded outcome remains separate.
 
+Add `--brief` to a direct `worklist` call for a compact JSON decision packet.
+
+```sh
+tracer worklist --routes /external/scriv-discovery.json \
+  --capture-set /external/captures.json --reference-root /external/reference/source \
+  --source src/service.swift:60-124 --brief
+```
+
+The packet keeps the passing coverage totals and any requested source focus.
+`nextStep.lead` shows the first relevant case, condition, source range or
+blocker from the selected guidance queue. A native batch contributes one case
+with its exact mode flags and selector. Its candidate score and guidance still
+apply. Review the case and append the pinned capture options before running it.
+The `remaining` counts preserve held, unassigned, unavailable and other review
+work where those queues are present. Omit `--brief` for all alternatives,
+recorded outcomes and detailed evidence. The flag only changes the report
+format and does not execute a case or produce coverage.
+
 Declared cases retain their exact selector, condition and `argv`, with an
 additional `next` field:
 

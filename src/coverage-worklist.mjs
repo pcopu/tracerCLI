@@ -293,7 +293,7 @@ function reviewCaseActions(catalog, { actions, evidence, matchSource, measureBra
     const match = exactCases?.length ? { kind: 'condition-branch', branch: exactCases[0].branch }
       : matches && (matches.find(row => row.kind === 'entry-point') ?? matches[0]);
     if (matchSource && !match) continue;
-    const selectedCases = exactCases?.length ? exactCases : conditions;
+    const selectedCases = exactCases?.length ? exactCases : conditions.sort((a, b) => (b.conditionGapLines ?? 0) - (a.conditionGapLines ?? 0));
     const commandAvailable = catalog.capabilitiesSha256 && catalog.measurementActions.has(command);
     items.push({ id, command, ...(trigger && { trigger }), ...(match && { match }),
       ...(catalog.capabilitiesSha256 && { commandAvailable }), caseCount: selectedCases.length,
@@ -763,3 +763,5 @@ function proposalWorklist({ binding, measured, current, unavailable, capabilitie
     unassigned: fileSummary(unassigned, limit), unavailable: fileSummary(unavailable, limit) };
   return { report, assigned, held, nativeCandidates };
 }
+
+export { briefCoverageWorklist } from './coverage-guidance.mjs';

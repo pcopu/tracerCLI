@@ -1688,6 +1688,12 @@ test('worklist reuses a recorded CLI scenario at the end of a reached function',
   assert.equal(editFunction.gapLines, 2);
   assert.equal(editFunction.cases.length, 1, 'Equivalent gap leads need one scenario to extend');
   assert.deepEqual(editFunction.cases[0].examples[0].actionIds, ['edit']);
+  const brief = f.json(...args, '--brief', '--limit', '1');
+  assert.equal(brief.nextStep.from, 'functionReview.scenarioExtensions.items');
+  assert.deepEqual(brief.nextStep.lead.argv, editFunction.cases[0].argv);
+  assert.deepEqual(brief.nextStep.lead.routeIds, editFunction.cases[0].routeIds);
+  assert.deepEqual(brief.nextStep.lead.restrictions, editFunction.cases[0].restrictions);
+  assert.deepEqual(brief.nextStep.lead.source, { path, range: [3, 4] });
   assert.deepEqual(f.json(...args, '--source', path + ':4').functionReview.scenarioExtensions.items[0].gapRanges, [[4, 4]]);
   assert.deepEqual(report.functionReview.entryPoints.items[0].gapRanges, [[5, 7]], 'Adjacent functions require their own evidence');
   assert.equal(f.json(...args, '--source', path + ':3', '--action', 'edit').actionReview.functionEdgeCandidates.gapLines, 1);
@@ -2078,6 +2084,13 @@ test('combined worklist respects current reviewed dispositions without hiding sh
   assert.deepEqual(blocked.decisions.queues.blocked.items[0].restrictions, ['Fixture denies device pairing']);
   assert.equal(blocked.nextStep.kind, 'resolve-blocker');
   assert.equal(blocked.nextStep.from, 'decisions.queues.blocked.items');
+  const briefBlocked = f.json(...args, '--brief');
+  assert.equal(briefBlocked.nextStep.kind, 'resolve-blocker');
+  assert.equal(briefBlocked.nextStep.lead.planId, 'held');
+  assert.deepEqual(briefBlocked.nextStep.lead.restrictions, ['Fixture denies device pairing']);
+  assert.equal(briefBlocked.nextStep.lead.argv, undefined);
+  assert.equal(briefBlocked.remaining.heldGapLines, 1);
+  assert.deepEqual(briefBlocked.coverage, blocked.coverage);
   const proposed = f.json('proposal', ...args);
   assert.equal(proposed.nextStep.from, 'queues.blocked.items');
   const scoped = f.json(...args, '--source', 'src/app.py:1');
@@ -2303,6 +2316,10 @@ test('native worklist keeps startup replays separate from regular case outcomes'
   assert.equal(initial.nextStep.from, 'replayCandidates.batches.session');
   assert.equal(initial.failedReplays.count, 0, 'A regular failure cannot block startup');
   assert.equal(initial.coverage.passedOnlyKnown.observedLines, 1);
+  const startupBrief = current.json('worklist', '--brief', '--replay', '--routes', 'discovery.json',
+    '--capture-set', 'captures.json', '--reference-root', '.', '--source', `${path}:3`);
+  assert.equal(startupBrief.nextStep.from, 'replayCandidates.batches.startup');
+  assert.deepEqual(startupBrief.nextStep.lead.argv, ready.startup.argv);
 
   outcomes.push(captureCurrent('failed-startup', startup, [], 'failed'));
   const failed = report();
@@ -2312,6 +2329,14 @@ test('native worklist keeps startup replays separate from regular case outcomes'
   assert.equal(failed.nextStep.from, 'replayCandidates.batches.session', 'A failed startup cannot displace independent runnable work');
   assert.deepEqual(failed.failedReplays.items.map(row => row.argv), [startupArgv]);
   assert.equal(failed.coverage.passedOnlyKnown.observedLines, 1);
+  const brief = current.json('worklist', '--brief', '--replay', '--routes', 'discovery.json',
+    '--capture-set', 'captures.json', '--reference-root', '.', '--limit', '1');
+  assert.equal(brief.kind, 'brief-coverage-worklist');
+  assert.equal(brief.nextStep.from, failed.nextStep.from);
+  assert.deepEqual(brief.nextStep.lead.argv, ready.session.argv);
+  assert.equal(brief.remaining.failedReplays, 1);
+  assert.deepEqual(brief.coverage, failed.coverage);
+  assert.equal(brief.replayCandidates, undefined);
 
   outcomes.push(captureCurrent('current-startup', startup, [3]));
   outcomes.push(captureCurrent('current-underway', session, [5], 'passed', underway));
@@ -2357,6 +2382,13 @@ test('worklist guides branch-state case reuse, extension and repair without exec
   assert.equal(preview.nextStep.from, 'actionCases.items');
   assert.ok(preview.nextStep.recipe.includes('triggering state and owned fixture setup'));
   assert.deepEqual(next(preview), ['review-and-run-existing-case', 'review-and-run-existing-case']);
+  const briefPreview = f.json(...lookup, '--action', 'edit-line', '--brief');
+  assert.equal(briefPreview.coverage, undefined);
+  assert.equal(briefPreview.nextStep.kind, preview.nextStep.kind);
+  assert.equal(briefPreview.nextStep.lead.actionId, 'edit-line');
+  assert.equal(briefPreview.nextStep.lead.condition, 'lease-available');
+  assert.deepEqual(briefPreview.nextStep.lead.argv, cases(preview)[0].argv);
+  assert.equal(briefPreview.nextStep.lead.evidenceStatus, undefined);
   assert.deepEqual(cases(preview).map(row => row.argv), [
     ['test', '--case', 'journeys/editor#available'], ['test', '--case', 'journeys/editor#locked'],
   ]);
@@ -2372,6 +2404,10 @@ test('worklist guides branch-state case reuse, extension and repair without exec
   assert.deepEqual(next(f.json(...measured, '--action', 'edit-line', '--source', `${path}:4`)),
     ['resolve-measurement', 'review-and-run-existing-case'], 'Missing instrumentation stays unknown');
   assert.equal(f.json(...measured, '--source', `${path}:4`).nextStep.kind, 'resolve-measurement');
+  const unknownBrief = f.json(...measured, '--source', `${path}:4`, '--brief');
+  assert.equal(unknownBrief.nextStep.kind, 'resolve-measurement');
+  assert.deepEqual(unknownBrief.nextStep.lead.source, { path, range: [4, 4] });
+  assert.equal(unknownBrief.remaining.unknownSources, 1);
   assert.deepEqual(protectedFiles.map(file => [file, f.hash(file)]), before);
   assert.equal(existsSync(join(f.root, 'app-launched')), false);
 
@@ -2387,6 +2423,13 @@ test('worklist guides branch-state case reuse, extension and repair without exec
       'lease-available': [0, 'reuse-passing-evidence'],
       'lease-held-by-peer': [1, 'review-and-run-existing-case'],
     });
+    const brief = f.json(...measured, ...twoConditions, ...actionFilter, '--brief', '--limit', '1');
+    assert.equal(brief.nextStep.lead.condition, 'lease-held-by-peer');
+    assert.equal(brief.nextStep.lead.conditionGapLines, 1);
+    assert.equal(brief.nextStep.lead.evidenceStatus, 'unknown');
+    assert.deepEqual(brief.nextStep.lead.source, { path, range: [2, 2] });
+    assert.deepEqual(brief.sourceFocus, mixed.sourceFocus);
+    assert.equal(brief.actionCases, undefined);
   }
   const heldCondition = scenario.groupActions.locked;
   delete scenario.groupActions.locked;

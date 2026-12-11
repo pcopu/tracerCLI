@@ -2,7 +2,7 @@
 import { Tracer, VERSION, NOTICE, location, validateMinimum } from '../src/tracer.mjs';
 import { initialize, runApp } from '../src/project.mjs';
 import { bindProposalRoutes } from '../src/route-bindings.mjs';
-import { coverageWorklist } from '../src/coverage-worklist.mjs';
+import { coverageWorklist, briefCoverageWorklist } from '../src/coverage-worklist.mjs';
 import { setupAgent } from '../src/agent-setup.mjs';
 import { checkForUpdate, updateCLI, configureUpdates, updateStatus, rollbackUpdate, maybeAutoUpdate, refreshRegisteredSkills } from '../src/update.mjs';
 import { importMeasured, reportMeasured, checkMeasured, unionMeasured, whereMeasured, whereMeasuredBatch, gapsMeasured, gapsSeries, batchMeasured } from '../src/measured.mjs';
@@ -55,8 +55,8 @@ Usage: tracer [--root REPOSITORY] [--map PATH] [--include-ext .zig] COMMAND
   proposal prepare|check|report --file PROPOSAL [--json]
   proposal bind --file PROPOSAL --routes CATALOG [--json]
   worklist --routes CATALOG --capture-set FILE --reference-root DIR
-           [--source PATH[:RANGE] ...] [--action ID [--target CONTROL_ID | --target-sha256 HASH]] [--file PROPOSAL] [--capabilities FILE] [--function-map FILE] [--replay] [--limit N] [--json]
-           or --routes CATALOG --action DECLARED_ID [--capture-set FILE --reference-root DIR] [--capabilities FILE] [--limit N] [--json]
+           [--source PATH[:RANGE] ...] [--action ID [--target CONTROL_ID | --target-sha256 HASH]] [--file PROPOSAL] [--capabilities FILE] [--function-map FILE] [--replay] [--limit N] [--brief] [--json]
+           or --routes CATALOG --action DECLARED_ID [--capture-set FILE --reference-root DIR] [--capabilities FILE] [--limit N] [--brief] [--json]
   proposal worklist --file PROPOSAL --routes CATALOG --capture-set FILE --reference-root DIR
                     [--capabilities FILE] [--limit N] [--json]
   proposal audit --file PROPOSAL [--offset N] [--limit N] [--json]
@@ -136,12 +136,12 @@ async function main(args) {
   if (command === 'proposal' || command === 'next' || command === 'worklist') {
     const [mode, ...flags] = command === 'proposal' ? rest : [command, ...rest], options = {};
     if (!['prepare', 'check', 'report', 'audit', 'prioritize', 'bind', 'worklist', ...(command === 'next' ? ['next'] : [])].includes(mode)) fail('Use proposal prepare, check, report, audit, prioritize, bind or worklist.');
-    const allowed = ['--file', '--json', ...(mode === 'audit' ? ['--offset', '--limit'] : mode === 'next' ? ['--limit', '--scenario'] : mode === 'prioritize' ? ['--limit'] : mode === 'bind' ? ['--routes'] : mode === 'worklist' ? ['--routes', '--capabilities', '--capture-set', '--reference-root', '--limit', ...(command === 'worklist' ? ['--replay', '--source', '--action', '--target', '--target-sha256', '--function-map'] : [])] : [])];
+    const allowed = ['--file', '--json', ...(mode === 'audit' ? ['--offset', '--limit'] : mode === 'next' ? ['--limit', '--scenario'] : mode === 'prioritize' ? ['--limit'] : mode === 'bind' ? ['--routes'] : mode === 'worklist' ? ['--routes', '--capabilities', '--capture-set', '--reference-root', '--limit', ...(command === 'worklist' ? ['--replay', '--source', '--action', '--target', '--target-sha256', '--function-map', '--brief'] : [])] : [])];
     for (let i = 0; i < flags.length; i++) {
       const flag = flags[i];
       if (!allowed.includes(flag) || flag !== '--source' && Object.hasOwn(options, flag)) fail(`Unknown or duplicate proposal ${mode} option: ${flag}`);
       if (flag === '--source') (options[flag] ??= []).push(value(flags, i++, flag));
-      else options[flag] = ['--json', '--replay'].includes(flag) ? true : value(flags, i++, flag);
+      else options[flag] = ['--json', '--replay', '--brief'].includes(flag) ? true : value(flags, i++, flag);
     }
     if (!options['--file'] && command !== 'worklist' && mode !== 'next') fail(`proposal ${mode} requires --file.`);
     if (mode === 'bind' && !options['--routes']) fail('proposal bind requires --routes.');
@@ -158,7 +158,7 @@ async function main(args) {
         sources: options['--source'], actionId: options['--action'], actionTarget: options['--target'], actionTargetSha256: options['--target-sha256'],
         captureSet: options['--capture-set'], referenceRoot: options['--reference-root'], functionMapFile: options['--function-map'],
         limit: options['--limit'] === undefined ? undefined : Number(options['--limit']) });
-      console.log(JSON.stringify(result, null, 2));
+      console.log(JSON.stringify(options['--brief'] ? briefCoverageWorklist(result) : result, null, 2));
       return;
     }
     const result = mode === 'bind' ? bindProposalRoutes(tracer, options['--file'], options['--routes']) : proposalCommand(tracer, options['--file'] ?? DEFAULT_PROPOSAL, { mode, scenarioId: options['--scenario'],
