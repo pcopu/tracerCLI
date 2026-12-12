@@ -78,8 +78,22 @@ deduplicate compatible selectors and repeat `--case 'ID#GROUP'` or `--case ID`
 in a single invocation. Use `replayCandidates.batches` for recapture and
 `nativeBatches` for leads that may need a condition. Review each selector.
 Supply pinned app, manifest, build record and external output options.
-Run startup batches separately with `--coverage-startup`. Reuse verified builds
-only while the adapter's input checks pass. Keep failed evidence.
+Run startup batches separately with `--coverage-startup`. Keep failed evidence.
+
+For Scriv, reuse one signed automation app and its pinned source for every
+compatible batch. Launch it in place. Keep a new external receipt directory
+for each invocation. Before rebuilding for a journey-only change, use the
+adapter's build-source and journey-source manifests to check compatibility.
+Rebuild for changed native inputs. Avoid copying a checkout or an app per
+case. Leave compiler intermediates and LLVM indexes off unless debugging.
+
+Keep the archive and source on the same APFS volume when possible.
+`coverage/analysis/analysis.json` reports `apfsClonedFiles` on newer adapters.
+Clones are independent files that can share blocks. Report filesystem free
+space separately from folder totals. For older runs preview
+`tracer app -- test compact --archive "$ARCHIVE" --prune` and review its
+candidates before applying. Keep signed builds that are still referenced,
+source pins, import receipts, raw endpoints, exports and datasets.
 
 After a completed Scriv capture with imported intervals, run the following.
 
